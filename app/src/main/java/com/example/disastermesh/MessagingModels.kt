@@ -21,3 +21,9 @@ data class SosInboxItem(
     val hopsRemaining: Int,
     val path: String
 )
+
+data class PendingConnection(
+    val endpointId: String,
+    val endpointName: String,
+    val authDigits: String
+)

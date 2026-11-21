@@ -1,4 +1,3 @@
-
 package com.example.disastermesh
 
 import android.app.Notification
@@ -13,6 +12,7 @@ object NotificationHelper {
 
     private const val MESSAGE_CHANNEL_ID = "disastermesh_messages"
     private const val SOS_CHANNEL_ID = "disastermesh_sos"
+    private const val SERVICE_CHANNEL_ID = "disastermesh_service"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -41,8 +41,43 @@ object NotificationHelper {
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
 
+        val serviceChannel = NotificationChannel(
+            SERVICE_CHANNEL_ID,
+            "DisasterMesh Mesh Network",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Keeps DisasterMesh mesh network active in background"
+        }
+
         manager.createNotificationChannel(messageChannel)
         manager.createNotificationChannel(sosChannel)
+        manager.createNotificationChannel(serviceChannel)
+    }
+
+    fun createServiceNotification(context: Context): Notification {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, SERVICE_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("DisasterMesh Active")
+            .setContentText("Mesh network running in background")
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .build()
     }
 
     fun showMessage(
@@ -146,5 +181,3 @@ object NotificationHelper {
         return ("$type:$messageId").hashCode() and 0x7FFFFFFF
     }
 }
-
-
