@@ -1,11 +1,11 @@
 package com.example.disastermesh
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,6 +31,10 @@ fun MessagingScreen(
     connectedCount: Int,
     pendingCount: Int,
     darkTheme: Boolean,
+    displayName: String,
+    deviceId: String,
+    onSaveDisplayName: (String) -> Unit,
+    onClearLogs: () -> Unit,
     onPrivateSend: (String, String) -> Unit,
     onBroadcastSend: (String) -> Unit,
     onSosSend: (String) -> Unit,
@@ -44,17 +48,13 @@ fun MessagingScreen(
     var selectedTab by remember { mutableStateOf("Chats") }
     var selectedPeerId by remember { mutableStateOf<String?>(null) }
 
-    val selectedPeer = peers.firstOrNull {
-        it.deviceId == selectedPeerId
-    }
+    val selectedPeer = peers.firstOrNull { it.deviceId == selectedPeerId }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
             // HEADER
             Row(
                 modifier = Modifier
@@ -141,10 +141,7 @@ fun MessagingScreen(
                     ) {
                         Text(
                             text = tab,
-                            modifier = Modifier.padding(
-                                horizontal = 3.dp,
-                                vertical = 12.dp
-                            ),
+                            modifier = Modifier.padding(horizontal = 3.dp, vertical = 12.dp),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -169,12 +166,8 @@ fun MessagingScreen(
                         ChatListScreen(
                             peers = peers,
                             messages = messages,
-                            onSelectPeer = {
-                                selectedPeerId = it
-                            },
-                            onBroadcast = {
-                                selectedPeerId = "broadcast"
-                            }
+                            onSelectPeer = { selectedPeerId = it },
+                            onBroadcast = { selectedPeerId = "broadcast" }
                         )
                     } else if (selectedPeerId == "broadcast") {
                         BroadcastChatScreen(
@@ -189,8 +182,8 @@ fun MessagingScreen(
                                 it.conversationId == selectedPeer.deviceId
                             },
                             onBack = { selectedPeerId = null },
-                            onSend = {
-                                onPrivateSend(selectedPeer.deviceId, it)
+                            onSend = { text ->
+                                onPrivateSend(selectedPeer.deviceId, text)
                             }
                         )
                     }
@@ -205,8 +198,11 @@ fun MessagingScreen(
 
                 "Network" -> {
                     NetworkScreen(
+                        displayName = displayName,
+                        deviceId = deviceId,
                         connectedCount = connectedCount,
                         peers = peers,
+                        onSaveDisplayName = onSaveDisplayName,
                         onAdvertise = onAdvertise,
                         onDiscover = onDiscover,
                         onStop = onStop,
@@ -216,7 +212,10 @@ fun MessagingScreen(
                 }
 
                 "Activity" -> {
-                    ActivityScreen(logs = logs)
+                    ActivityScreen(
+                        logs = logs,
+                        onClearLogs = onClearLogs
+                    )
                 }
             }
         }
@@ -238,9 +237,7 @@ private fun SmallStatusCard(
             MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
         )
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp)
-        ) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 title,
                 fontSize = 9.sp,
@@ -350,9 +347,7 @@ private fun ChatListScreen(
                 description = "Connect to another DisasterMesh device. Once identity exchange completes, it will appear here."
             )
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(peers, key = { it.deviceId }) { peer ->
                     val latest = messages
                         .filter { it.conversationId == peer.deviceId }
@@ -361,9 +356,7 @@ private fun ChatListScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                onSelectPeer(peer.deviceId)
-                            },
+                            .clickable { onSelectPeer(peer.deviceId) },
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surface
                     ) {
@@ -406,11 +399,7 @@ private fun ChatListScreen(
                                 )
                             }
 
-                            Text(
-                                "›",
-                                fontSize = 25.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Text("›", fontSize = 25.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -431,7 +420,7 @@ private fun PrivateConversationScreen(
     Column(Modifier.fillMaxSize()) {
         ConversationHeader(
             title = peer.displayName,
-            subtitle = "Private conversation",
+            subtitle = "Private conversation • ${peer.deviceId.take(8)}...",
             onBack = onBack
         )
 
@@ -520,9 +509,7 @@ private fun ConversationHeader(
         }
     }
 
-    HorizontalDivider(
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
 }
 
 @Composable
@@ -530,6 +517,14 @@ private fun MessageList(
     messages: List<ChatMessage>,
     modifier: Modifier = Modifier
 ) {
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
+
     if (messages.isEmpty()) {
         Box(
             modifier = modifier
@@ -540,11 +535,13 @@ private fun MessageList(
             Text(
                 "No messages yet.\nStart the conversation.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
     } else {
         LazyColumn(
+            state = listState,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -649,6 +646,7 @@ private fun SosInboxScreen(
     onSend: (String) -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
 
     Column(
         modifier = Modifier
@@ -692,6 +690,7 @@ private fun SosInboxScreen(
             )
         } else {
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(items.sortedByDescending { it.timestamp }, key = { it.id }) { sos ->
@@ -737,66 +736,131 @@ private fun SosInboxScreen(
 
 @Composable
 private fun NetworkScreen(
+    displayName: String,
+    deviceId: String,
     connectedCount: Int,
     peers: List<PeerIdentity>,
+    onSaveDisplayName: (String) -> Unit,
     onAdvertise: () -> Unit,
     onDiscover: () -> Unit,
     onStop: () -> Unit,
     onRetry: () -> Unit,
     onDisconnect: () -> Unit
 ) {
-    Column(
+    var nameDraft by remember(displayName) { mutableStateOf(displayName) }
+
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            "NETWORK CONTROLS",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
-        Text(
-            "$connectedCount connected device(s)",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 15.dp)
-        )
-
-        NetworkButton("START ADVERTISING", onAdvertise)
-        NetworkButton("DISCOVER NEARBY DEVICES", onDiscover)
-        NetworkButton("STOP ADVERTISING / DISCOVERY", onStop)
-        NetworkButton("RETRY PENDING SOS", onRetry)
-        NetworkButton(
-            "DISCONNECT ALL DEVICES",
-            onDisconnect,
-            MaterialTheme.colorScheme.error
-        )
-
-        Spacer(Modifier.height(18.dp))
-
-        Text(
-            "IDENTIFIED PEERS",
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        if (peers.isEmpty()) {
+        item {
             Text(
-                "No peer identities currently available.",
-                fontSize = 12.sp,
+                "NETWORK CONTROLS",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                "$connectedCount connected device(s)",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+
+        // DEVICE IDENTITY CARD
+        item {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        "LOCAL DEVICE IDENTITY",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    Text(
+                        "Device ID: $deviceId",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = nameDraft,
+                            onValueChange = { nameDraft = it },
+                            label = { Text("Display Name", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+
+                        Button(
+                            onClick = { onSaveDisplayName(nameDraft) },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("SAVE", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // NETWORK ACTIONS
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                NetworkButton("START ADVERTISING", onAdvertise)
+                NetworkButton("DISCOVER NEARBY DEVICES", onDiscover)
+                NetworkButton("STOP ADVERTISING / DISCOVERY", onStop)
+                NetworkButton("RETRY PENDING SOS", onRetry)
+                NetworkButton(
+                    "DISCONNECT ALL DEVICES",
+                    onDisconnect,
+                    MaterialTheme.colorScheme.error
+                )
+            }
+        }
+
+        // IDENTIFIED PEERS
+        item {
+            Text(
+                "IDENTIFIED PEERS",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        if (peers.isEmpty()) {
+            item {
+                Text(
+                    "No peer identities currently available.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         } else {
-            peers.forEach { peer ->
+            items(peers, key = { it.deviceId }) { peer ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp)
+                        .padding(vertical = 4.dp)
                 ) {
                     Text(
                         peer.displayName,
@@ -804,12 +868,12 @@ private fun NetworkScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        peer.deviceId,
+                        "Device ID: ${peer.deviceId}",
                         fontSize = 9.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
             }
         }
     }
@@ -825,12 +889,9 @@ private fun NetworkButton(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
             .height(46.dp),
         shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = color
-        )
+        colors = ButtonDefaults.buttonColors(containerColor = color)
     ) {
         Text(
             text,
@@ -841,25 +902,46 @@ private fun NetworkButton(
 }
 
 @Composable
-private fun ActivityScreen(logs: List<String>) {
+private fun ActivityScreen(
+    logs: List<String>,
+    onClearLogs: () -> Unit
+) {
+    val listState = rememberLazyListState()
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(15.dp)
     ) {
-        Text(
-            "ACTIVITY MONITOR",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    "ACTIVITY MONITOR",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
 
-        Text(
-            "Technical network and application events",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
-        )
+                Text(
+                    "Technical network and application events",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+
+            if (logs.isNotEmpty()) {
+                TextButton(onClick = onClearLogs) {
+                    Text("CLEAR", fontSize = 10.sp, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         if (logs.isEmpty()) {
             EmptyState(
@@ -868,24 +950,21 @@ private fun ActivityScreen(logs: List<String>) {
             )
         } else {
             LazyColumn(
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(logs.takeLast(150)) { entry ->
+                items(logs.takeLast(200)) { entry ->
                     Text(
                         entry,
                         fontSize = 10.sp,
                         lineHeight = 15.sp,
-                        color = if (
-                            entry.contains("SOS", ignoreCase = true)
-                        ) {
+                        color = if (entry.contains("SOS", ignoreCase = true)) {
                             MaterialTheme.colorScheme.error
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 }
             }
         }
@@ -920,8 +999,5 @@ private fun EmptyState(
 }
 
 private fun formatMessageTime(timestamp: Long): String {
-    return SimpleDateFormat(
-        "HH:mm",
-        Locale.getDefault()
-    ).format(Date(timestamp))
+    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(timestamp))
 }

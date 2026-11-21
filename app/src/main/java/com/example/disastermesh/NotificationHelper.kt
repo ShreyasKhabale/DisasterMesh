@@ -137,7 +137,7 @@ object NotificationHelper {
 
         try {
             manager.notify(notificationId, builder.build())
-        } catch (exception: SecurityException) {
+        } catch (_: SecurityException) {
             // Notification permission is not granted.
         }
     }
