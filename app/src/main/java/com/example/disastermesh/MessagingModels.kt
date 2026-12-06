@@ -12,6 +12,13 @@ data class ChatMessage(
     val broadcast: Boolean = false
 )
 
+data class SosLocation(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracy: Float,
+    val locationTimestamp: Long
+)
+
 data class SosInboxItem(
     val id: String,
     val origin: String,
@@ -19,7 +26,8 @@ data class SosInboxItem(
     val message: String,
     val timestamp: Long,
     val hopsRemaining: Int,
-    val path: String
+    val path: String,
+    val location: SosLocation? = null
 )
 
 data class PendingConnection(

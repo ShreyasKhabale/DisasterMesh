@@ -9,6 +9,10 @@ import android.os.Looper
 import androidx.compose.runtime.*
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -164,6 +168,16 @@ class DisasterMeshService : Service() {
                 val loadedSos = mutableListOf<SosInboxItem>()
                 for (i in 0 until sosArray.length()) {
                     val obj = sosArray.optJSONObject(i) ?: continue
+                    val locObj = obj.optJSONObject("location")
+                    val location = if (locObj != null && locObj.has("latitude") && locObj.has("longitude")) {
+                        SosLocation(
+                            latitude = locObj.optDouble("latitude"),
+                            longitude = locObj.optDouble("longitude"),
+                            accuracy = locObj.optDouble("accuracy", 0.0).toFloat(),
+                            locationTimestamp = locObj.optLong("locationTimestamp", System.currentTimeMillis())
+                        )
+                    } else null
+
                     loadedSos.add(
                         SosInboxItem(
                             id = obj.optString("id"),
@@ -172,7 +186,8 @@ class DisasterMeshService : Service() {
                             message = obj.optString("message"),
                             timestamp = obj.optLong("timestamp"),
                             hopsRemaining = obj.optInt("hopsRemaining"),
-                            path = obj.optString("path")
+                            path = obj.optString("path"),
+                            location = location
                         )
                     )
                 }
@@ -234,6 +249,15 @@ class DisasterMeshService : Service() {
                     put("timestamp", sos.timestamp)
                     put("hopsRemaining", sos.hopsRemaining)
                     put("path", sos.path)
+                    sos.location?.let { loc ->
+                        val locObj = JSONObject().apply {
+                            put("latitude", loc.latitude)
+                            put("longitude", loc.longitude)
+                            put("accuracy", loc.accuracy.toDouble())
+                            put("locationTimestamp", loc.locationTimestamp)
+                        }
+                        put("location", locObj)
+                    }
                 }
                 array.put(obj)
             }
@@ -506,40 +530,63 @@ class DisasterMeshService : Service() {
             return
         }
 
-        val id = UUID.randomUUID().toString()
-        val origin = getLocalDisplayName()
+        CoroutineScope(Dispatchers.IO).launch {
+            log("Acquiring GPS location for emergency SOS...")
+            val location = LocationHelper.getCurrentLocation(this@DisasterMeshService)
+            if (location != null) {
+                log("GPS location acquired: ${location.latitude}, ${location.longitude} (±${location.accuracy.toInt()}m)")
+            } else {
+                log("GPS location unavailable. Dispatching SOS without coordinates.")
+            }
 
-        val sos = JSONObject().apply {
-            put("type", "SOS")
-            put("id", id)
-            put("origin", origin)
-            put("originId", getDisasterMeshDeviceId())
-            put("message", content)
-            put("hopsRemaining", maxHops)
-            put("path", JSONArray().put(origin))
-            put("timestamp", System.currentTimeMillis())
+            val id = UUID.randomUUID().toString()
+            val origin = getLocalDisplayName()
+
+            val sos = JSONObject().apply {
+                put("type", "SOS")
+                put("id", id)
+                put("origin", origin)
+                put("originId", getDisasterMeshDeviceId())
+                put("message", content)
+                put("hopsRemaining", maxHops)
+                put("path", JSONArray().put(origin))
+                put("timestamp", System.currentTimeMillis())
+
+                if (location != null) {
+                    val locObj = JSONObject().apply {
+                        put("latitude", location.latitude)
+                        put("longitude", location.longitude)
+                        put("accuracy", location.accuracy.toDouble())
+                        put("locationTimestamp", location.locationTimestamp)
+                    }
+                    put("location", locObj)
+                }
+            }
+
+            markMessageSeen(id)
+            savePendingMessage(sos)
+
+            val sosItem = SosInboxItem(
+                id = id,
+                origin = origin,
+                originId = getDisasterMeshDeviceId(),
+                message = content,
+                timestamp = System.currentTimeMillis(),
+                hopsRemaining = maxHops,
+                path = origin,
+                location = location
+            )
+
+            withContext(Dispatchers.Main) {
+                if (sosInboxItems.none { it.id == id }) {
+                    sosInboxItems.add(sosItem)
+                    persistSosItems()
+                }
+            }
+
+            log("SOS CREATED: $content")
+            flushPendingMessages()
         }
-
-        markMessageSeen(id)
-        savePendingMessage(sos)
-
-        val sosItem = SosInboxItem(
-            id = id,
-            origin = origin,
-            originId = getDisasterMeshDeviceId(),
-            message = content,
-            timestamp = System.currentTimeMillis(),
-            hopsRemaining = maxHops,
-            path = origin
-        )
-
-        if (sosInboxItems.none { it.id == id }) {
-            sosInboxItems.add(sosItem)
-            persistSosItems()
-        }
-
-        log("SOS CREATED: $content")
-        flushPendingMessages()
     }
 
     // ---------------- SOS RECEIVING AND FORWARDING ----------------
@@ -557,12 +604,30 @@ class DisasterMeshService : Service() {
         val message = sos.optString("message", "Emergency")
         val hopsRemaining = sos.optInt("hopsRemaining", 0)
 
-        log("SOS RECEIVED from $origin: $message")
+        val locObj = sos.optJSONObject("location")
+        val location = if (locObj != null && locObj.has("latitude") && locObj.has("longitude")) {
+            SosLocation(
+                latitude = locObj.optDouble("latitude"),
+                longitude = locObj.optDouble("longitude"),
+                accuracy = locObj.optDouble("accuracy", 0.0).toFloat(),
+                locationTimestamp = locObj.optLong("locationTimestamp", System.currentTimeMillis())
+            )
+        } else null
+
+        val locString = if (location != null) {
+            " [Lat: ${String.format(Locale.US, "%.4f", location.latitude)}, Long: ${String.format(Locale.US, "%.4f", location.longitude)}]"
+        } else ""
+
+        log("SOS RECEIVED from $origin: $message$locString")
+
+        val notificationText = if (location != null) {
+            "$message$locString"
+        } else message
 
         NotificationHelper.showSos(
             context = this,
             sender = origin,
-            message = message,
+            message = notificationText,
             messageId = id
         )
 
@@ -579,12 +644,15 @@ class DisasterMeshService : Service() {
             message = message,
             timestamp = sos.optLong("timestamp", System.currentTimeMillis()),
             hopsRemaining = hopsRemaining,
-            path = pathString
+            path = pathString,
+            location = location
         )
 
-        if (sosInboxItems.none { it.id == id }) {
-            sosInboxItems.add(sosItem)
-            persistSosItems()
+        mainHandler.post {
+            if (sosInboxItems.none { it.id == id }) {
+                sosInboxItems.add(sosItem)
+                persistSosItems()
+            }
         }
 
         if (hopsRemaining <= 0) return
@@ -681,9 +749,11 @@ class DisasterMeshService : Service() {
             broadcast = false
         )
 
-        if (chatMessages.none { it.id == messageId }) {
-            chatMessages.add(chatMsg)
-            persistChatMessages()
+        mainHandler.post {
+            if (chatMessages.none { it.id == messageId }) {
+                chatMessages.add(chatMsg)
+                persistChatMessages()
+            }
         }
 
         log("PRIVATE MESSAGE from $sender: $message")
@@ -729,8 +799,10 @@ class DisasterMeshService : Service() {
                     broadcast = false
                 )
 
-                chatMessages.add(chatMsg)
-                persistChatMessages()
+                mainHandler.post {
+                    chatMessages.add(chatMsg)
+                    persistChatMessages()
+                }
                 log("PRIVATE MESSAGE sent to ${recipient.displayName}.")
             }
             .addOnFailureListener {
@@ -775,8 +847,10 @@ class DisasterMeshService : Service() {
                     broadcast = true
                 )
 
-                chatMessages.add(chatMsg)
-                persistChatMessages()
+                mainHandler.post {
+                    chatMessages.add(chatMsg)
+                    persistChatMessages()
+                }
                 log("BROADCAST sent: $message")
             }
             .addOnFailureListener {
@@ -813,9 +887,11 @@ class DisasterMeshService : Service() {
             broadcast = true
         )
 
-        if (chatMessages.none { it.id == messageId }) {
-            chatMessages.add(chatMsg)
-            persistChatMessages()
+        mainHandler.post {
+            if (chatMessages.none { it.id == messageId }) {
+                chatMessages.add(chatMsg)
+                persistChatMessages()
+            }
         }
 
         log("BROADCAST MESSAGE from $sender: $message")
@@ -824,15 +900,19 @@ class DisasterMeshService : Service() {
     // ---------------- STATUS AND LOGGING ----------------
 
     private fun refreshStatus() {
-        connectedCount = connected.size
-        pendingCount = loadPendingCount()
+        mainHandler.post {
+            connectedCount = connected.size
+            pendingCount = loadPendingCount()
+        }
     }
 
     private fun log(message: String) {
-        val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        logEntries.add("[$time] $message")
-        while (logEntries.size > 200) {
-            logEntries.removeAt(0)
+        mainHandler.post {
+            val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            logEntries.add("[$time] $message")
+            while (logEntries.size > 200) {
+                logEntries.removeAt(0)
+            }
         }
     }
 }

@@ -56,12 +56,8 @@ class MainActivity : ComponentActivity() {
     private fun requiredPermissions(): Array<String> {
         val permissions = mutableListOf<String>()
 
-        if (Build.VERSION.SDK_INT <= 32) {
-            permissions += Manifest.permission.ACCESS_COARSE_LOCATION
-            if (Build.VERSION.SDK_INT >= 29) {
-                permissions += Manifest.permission.ACCESS_FINE_LOCATION
-            }
-        }
+        permissions += Manifest.permission.ACCESS_COARSE_LOCATION
+        permissions += Manifest.permission.ACCESS_FINE_LOCATION
 
         if (Build.VERSION.SDK_INT >= 31) {
             permissions += Manifest.permission.BLUETOOTH_ADVERTISE

@@ -707,20 +707,65 @@ private fun SosInboxScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                "SOS • ${sos.origin}",
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.error
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "SOS • ${sos.origin}",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    formatMessageTime(sos.timestamp),
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
                             Text(
                                 sos.message,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Medium
                             )
-                            Text(
-                                "Received/created: ${formatMessageTime(sos.timestamp)}",
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+
+                            // LOCATION CARD
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.6f)
+                            ) {
+                                Column(modifier = Modifier.padding(9.dp)) {
+                                    if (sos.location != null) {
+                                        Text(
+                                            "📍 SENDER GPS LOCATION",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(Modifier.height(3.dp))
+                                        Text(
+                                            "Lat: ${String.format(Locale.US, "%.5f", sos.location.latitude)}°, Long: ${String.format(Locale.US, "%.5f", sos.location.longitude)}°",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            "Accuracy: ±${sos.location.accuracy.toInt()}m  •  Fix time: ${formatMessageTime(sos.location.locationTimestamp)}",
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        Text(
+                                            "Location unavailable for this SOS.",
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
                             Text(
                                 "Relay path: ${sos.path}",
                                 fontSize = 10.sp,
