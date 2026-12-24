@@ -165,6 +165,7 @@ Other practical constraints:
 │       │   └── res/
 │       ├── test/
 │       └── androidTest/
+├── docs/assets/          # Project banner artwork
 ├── gradle/
 ├── build.gradle.kts
 ├── settings.gradle.kts
