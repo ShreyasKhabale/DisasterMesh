@@ -1,5 +1,7 @@
 # DisasterMesh
 
+![DisasterMesh project banner](docs/assets/disastermesh-banner.svg)
+
 **A nearby-peer Android SOS messaging prototype for disrupted-connectivity scenarios.**
 
 DisasterMesh explores how nearby Android devices can exchange emergency messages and relay them across multiple peer connections without relying on a central application server.
@@ -168,6 +170,10 @@ Other practical constraints:
 ├── settings.gradle.kts
 └── gradle.properties
 ```
+
+## Visual assets and demo captures
+
+The banner above is an original project illustration showing the intended nearby-peer SOS network concept. It is **not** a screenshot of the running Android application. No genuine in-app screenshots or recorded demo are currently included in this repository; those should be captured from a tested multi-device session before being presented as product evidence.
 
 ## License
 
