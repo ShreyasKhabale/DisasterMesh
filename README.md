@@ -8,7 +8,7 @@ DisasterMesh explores how nearby Android devices can exchange emergency messages
 
 ## What is implemented
 
-- **Nearby peer discovery:** advertises and discovers compatible devices through Google Nearby Connections using the \`P2P_CLUSTER\` strategy.
+- **Nearby peer discovery:** advertises and discovers compatible devices through Google Nearby Connections using the `P2P_CLUSTER` strategy.
 - **Connection approval:** asks users to accept or reject a connection and displays the Nearby Connections authentication digits for comparison.
 - **SOS messaging:** creates a uniquely identified SOS envelope and sends it to connected peers.
 - **Store-and-forward queue:** saves an SOS locally before attempting transmission, retains pending messages when no peer is connected, and retries the queue after a connection is established.
@@ -22,7 +22,7 @@ DisasterMesh explores how nearby Android devices can exchange emergency messages
 
 The current implementation is intentionally small. UI, connection callbacks, message processing, persistence, and lifecycle handling are coordinated from MainActivity.kt.
 
-\`\`\`mermaid
+```mermaid
 flowchart TD
     UI["Jetpack Compose dashboard"] --> ACT["MainActivity"]
     ACT --> PERM["Runtime permission checks"]
@@ -32,11 +32,11 @@ flowchart TD
     NC --> RX["Payload callbacks"]
     RX --> ACT
     ACT --> LOG["In-memory activity log"]
-\`\`\`
+```
 
 ### SOS delivery flow
 
-\`\`\`mermaid
+```mermaid
 sequenceDiagram
     participant A as Device A
     participant B as Device B
@@ -48,7 +48,7 @@ sequenceDiagram
     B->>C: Forward SOS (hop count - 1)
     C->>C: Deduplicate and persist copy
     C-->>B: ACK for next-hop receipt
-\`\`\`
+```
 
 The ACK is **hop-by-hop**, not proof that the SOS reached every device or a responder. Each receiving device stores its own pending copy before acknowledging the previous hop.
 
@@ -89,36 +89,36 @@ Selected project configuration: minSdk 26, compileSdk 37, targetSdk 37, Java sou
 
 ### Build on Windows (PowerShell)
 
-\`\`\`powershell
+```powershell
 git clone https://github.com/ShreyasKhabale/DisasterMesh.git
 cd DisasterMesh
 
 # Open the project in Android Studio and allow Gradle sync.
 # Then build a debug APK:
 .\gradlew.bat :app:assembleDebug
-\`\`\`
+```
 
 The debug APK is written to:
 
-\`\`\`text
+```text
 app/build/outputs/apk/debug/app-debug.apk
-\`\`\`
+```
 
 ### Build on macOS / Linux
 
-\`\`\`bash
+```bash
 git clone https://github.com/ShreyasKhabale/DisasterMesh.git
 cd DisasterMesh
 chmod +x gradlew
 ./gradlew :app:assembleDebug
-\`\`\`
+```
 
 ### Tests
 
-\`\`\`powershell
+```powershell
 .\gradlew.bat test
 .\gradlew.bat connectedAndroidTest
-\`\`\`
+```
 
 The current test files are the generated example unit and instrumentation tests. They do **not** provide comprehensive coverage of multi-device networking, relay, queue recovery, or failure handling. Test those behaviours manually on multiple devices before drawing reliability conclusions.
 
@@ -152,7 +152,7 @@ Other practical constraints:
 
 ## Repository layout
 
-\`\`\`text
+```text
 .
 ├── app/
 │   └── src/
@@ -167,7 +167,7 @@ Other practical constraints:
 ├── build.gradle.kts
 ├── settings.gradle.kts
 └── gradle.properties
-\`\`\`
+```
 
 ## License
 
